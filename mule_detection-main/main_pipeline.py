@@ -1,4 +1,4 @@
-﻿"""
+"""
 main_pipeline.py
 =================
 Master orchestration script for the Money Mule Detection System.
@@ -52,11 +52,12 @@ from src.evaluation.evaluator        import (
     evaluate_model, evaluate_early_detection,
     evaluate_community_detection, compile_report
 )
+from src.explainability.explainer   import run_explainability
 
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--source", default="paysim",
+    p.add_argument("--source", default=os.getenv("MULE_SOURCE", "paysim"),
                    choices=["synthetic", "paysim", "amlsim", "custom", "advanced_synthetic"],
                    help="Data source")
     p.add_argument("--path",   default=None, help="Path to CSV file")
@@ -68,6 +69,8 @@ def parse_args():
                    help="Skip visualisation (faster)")
     p.add_argument("--with-gnn", action="store_true",
                    help="Train the optional GNN model in Phase 5")
+    p.add_argument("--explain", action="store_true",
+                   help="Run Explainable AI (global/local SHAP and GNNExplainer)")
     p.add_argument("--gnn-model", default=GNN_DEFAULT_MODEL,
                    choices=["sage", "gat"],
                    help="GNN architecture when --with-gnn is enabled")
@@ -362,11 +365,67 @@ def run_pipeline(args=None):
     result_df["ml_suspicious"]  = result_df["ensemble_score"] > threshold
     result_df.to_csv(OUTPUTS_RESULTS / "model_predictions.csv", index=False)
 
+    # -----------------------------------------------------------------
+    # Write per‑model outputs for inspection
+    # -----------------------------------------------------------------
+    # Isolation Forest
+    iso_df = pd.DataFrame({
+        "account": iso_scores.index,
+        "iso_score": iso_scores.values,
+        "iso_pred": iso_preds.reindex(iso_scores.index).values,
+    })
+    iso_df.to_csv(OUTPUTS_RESULTS / "iso_model_output.csv", index=False)
+
+    # Random Forest (if trained)
+    if rf_res_dict:
+        rf_df = pd.DataFrame({
+            "account": rf_res_dict["proba"].index,
+            "rf_proba": rf_res_dict["proba"].values,
+            "rf_pred": rf_res_dict["preds"].reindex(rf_res_dict["proba"].index).values,
+        })
+        rf_df.to_csv(OUTPUTS_RESULTS / "rf_model_output.csv", index=False)
+
+    # Gradient Boosting (if trained)
+    if gb_res_dict:
+        gb_df = pd.DataFrame({
+            "account": gb_res_dict["proba"].index,
+            "gb_proba": gb_res_dict["proba"].values,
+            "gb_pred": gb_res_dict["preds"].reindex(gb_res_dict["proba"].index).values,
+        })
+        gb_df.to_csv(OUTPUTS_RESULTS / "gb_model_output.csv", index=False)
+
+    # GNN (if trained)
+    if gnn_res_dict:
+        gnn_df = pd.DataFrame({
+            "account": gnn_res_dict["proba_series"].index,
+            "gnn_proba": gnn_res_dict["proba_series"].values,
+        })
+        gnn_df.to_csv(OUTPUTS_RESULTS / "gnn_model_output.csv", index=False)
+
     pd.Series(suspicious_all, name="account").to_csv(
-        OUTPUTS_RESULTS / "all_suspicious_accounts.csv", index=False
+        OUTPUTS_RESULTS / "all_suspicious_accounts.csv",
+        index=False
     )
     print(f"\n  Total suspicious accounts (ensemble + community): {len(suspicious_all):,}")
     print(f"  Phase 5 done in {time.time()-t0:.1f}s")
+
+    if args.explain:
+        banner("Explainable AI — Global, Local & Graph Explanations")
+        t0_xai = time.time()
+        run_explainability(
+            feature_matrix=feature_matrix,
+            feat_cols=feat_cols,
+            ensemble_scores=ensemble_scores,
+            suspicious_accounts=suspicious_all,
+            rf_model=rf_model,
+            rf_scaler=rf_scaler,
+            gb_model=gb_model,
+            gb_scaler=gb_scaler,
+            iso_model=iso_model,
+            iso_scaler=iso_scaler,
+            gnn_res_dict=gnn_res_dict,
+        )
+        print(f"  Explainable AI done in {time.time()-t0_xai:.1f}s")
 
     # â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     # PHASE 6 â€” LIFECYCLE DETECTION

@@ -13,3 +13,5 @@ testing_data/processed/feature_matrix.csv
 *.pt
 out.log
 fix_mojibake.py
+
+.env

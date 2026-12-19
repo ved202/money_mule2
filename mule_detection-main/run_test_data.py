@@ -6,7 +6,7 @@ os.environ["MULE_OUTPUT_DIR"] = "testing_output"
 os.environ["MULE_DATA_DIR"] = "testing_data"
 os.environ["PYTHONUTF8"] = "1"
 
-# Import the main pipeline
+os.environ["MULE_SOURCE"] = "synthetic"
 import main_pipeline
 
 if __name__ == "__main__":
@@ -17,7 +17,7 @@ if __name__ == "__main__":
     # If no arguments are provided, automatically run the new advanced generator with GNN
     if len(sys.argv) == 1:
         print("No arguments provided. Automatically running the Advanced Synthetic Generator with GNN...")
-        sys.argv.extend(["--source", "advanced_synthetic", "--with-gnn"])
+        sys.argv.extend(["--source", "synthetic", "--with-gnn"])
         
     # Hand over execution to the main pipeline
     main_pipeline.run_pipeline()

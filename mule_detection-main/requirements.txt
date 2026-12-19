@@ -5,6 +5,8 @@ scikit-learn>=1.2.0
 matplotlib>=3.6.0
 scipy>=1.10.0
 python-louvain>=0.16
+# Optional for Explainable AI (--explain):
+# shap>=0.44.0
 # Optional for GraphSAGE/GAT:
 # torch
 # torch_geometric
